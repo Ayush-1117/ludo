@@ -6,8 +6,6 @@ pipeline{
             steps {
                 echo 'Building...'
                 sh 'npm install'
-            }
-            steps {
                 echo 'Archiving game files...'
                 archiveArtifacts artifacts: 'index.html', followSymlinks: false
             }
