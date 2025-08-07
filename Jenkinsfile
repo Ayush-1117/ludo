@@ -22,9 +22,9 @@ pipeline{
             steps {
                 echo 'Deploying application...'
                 // Add deployment steps here
-                sshagent(credentials: ['vm-deploy-key']) {
+                sshagent(credentials: ['ec2-deploy-key']) {
                     // Replace with your VM's user, IP, and path
-                    sh 'scp -o StrictHostKeyChecking=no index.html your_username@your_vm_ip:/var/www/html/'
+                    sh 'scp -o StrictHostKeyChecking=no index.html ec2-user@98.86.234.152:/var/www/html/'
 
             }
         }
