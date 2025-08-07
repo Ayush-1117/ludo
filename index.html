@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ludo with a Twist</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Poppins', sans-serif;
+            overflow: hidden;
+            background: linear-gradient(135deg, #1e3a8a, #312e81);
+        }
+        .board-container {
+            position: relative;
+        }
+        .board-grid {
+            display: grid;
+            grid-template-columns: repeat(15, 1fr);
+            grid-template-rows: repeat(15, 1fr);
+            width: 95vmin;
+            height: 95vmin;
+            max-width: 800px;
+            max-height: 800px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            border-radius: 1rem;
+            overflow: hidden;
+            border: 4px solid #94a3b8;
+        }
+        .cell {
+            border: 1px solid #94a3b8;
+            position: relative;
+        }
+        .yard {
+            position: relative;
+            border: 4px solid;
+            transition: all 0.5s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .yard-inner {
+            background-color: rgba(255, 255, 255, 0.8);
+            width: 75%;
+            height: 75%;
+            border-radius: 0.75rem;
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            grid-template-rows: repeat(2, 1fr);
+            gap: 0.5rem;
+            padding: 0.5rem;
+        }
+        .yard.inactive {
+            filter: grayscale(80%);
+            opacity: 0.5;
+        }
+        .red-yard { grid-area: 1 / 1 / 7 / 7; border-color: #ef4444; background-color: #fca5a5; }
+        .green-yard { grid-area: 1 / 10 / 7 / 16; border-color: #22c55e; background-color: #86efac; }
+        .blue-yard { grid-area: 10 / 1 / 16 / 7; border-color: #3b82f6; background-color: #93c5fd; }
+        .yellow-yard { grid-area: 10 / 10 / 16 / 16; border-color: #eab308; background-color: #fde047; }
+        
+        .center-home { 
+            grid-area: 7 / 7 / 10 / 10; 
+            position: relative;
+        }
+        .center-triangle-red { clip-path: polygon(50% 50%, 0 0, 100% 0); background-color: #ef4444; }
+        .center-triangle-green { clip-path: polygon(50% 50%, 100% 0, 100% 100%); background-color: #22c55e; }
+        .center-triangle-blue { clip-path: polygon(50% 50%, 0 100%, 0 0); background-color: #3b82f6; }
+        .center-triangle-yellow { clip-path: polygon(50% 50%, 0 100%, 100% 100%); background-color: #eab308; }
+
+        .home-slots-container {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5%;
+        }
+        #red-home-slots { top: -20%; }
+        #green-home-slots { right: -20%; transform: rotate(90deg); }
+        #blue-home-slots { left: -20%; transform: rotate(-90deg); }
+        #yellow-home-slots { bottom: -20%; transform: rotate(180deg); }
+
+        .path { background-color: #f1f5f9; }
+        .red-path { background-color: #fca5a5; }
+        .green-path { background-color: #86efac; }
+        .blue-path { background-color: #93c5fd; }
+        .yellow-path { background-color: #fde047; }
+        
+        .pawn {
+            border-radius: 50%;
+            border: 2px solid rgba(0,0,0,0.3);
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2), inset 0 2px 4px rgba(255,255,255,0.3);
+            transition: all 0.3s ease, transform 0.2s ease-out;
+        }
+        .pawn.in-yard {
+            position: relative;
+            width: 90%;
+            height: 90%;
+            top: auto;
+            left: auto;
+            transform: none;
+        }
+        .pawn.on-board {
+            position: absolute;
+            width: 70%;
+            height: 70%;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 10;
+        }
+        .pawn.on-board[data-stack-index="1"] { transform: translate(-65%, -65%); z-index: 11; }
+        .pawn.on-board[data-stack-index="2"] { transform: translate(-35%, -35%); z-index: 12; }
+        .pawn.on-board[data-stack-index="3"] { transform: translate(-50%, -50%); z-index: 13; }
+        
+        .pawn.in-home {
+            position: relative;
+            width: 20px;
+            height: 20px;
+            transform: none;
+            top: auto;
+            left: auto;
+        }
+
+        .pawn.red { background-color: #ef4444; }
+        .pawn.green { background-color: #22c55e; }
+        .pawn.blue { background-color: #3b82f6; }
+        .pawn.yellow { background-color: #eab308; }
+
+        .pawn.movable {
+            animation: glow 1.2s infinite alternate;
+            border-color: #0ff;
+        }
+        .safe-spot::after {
+            content: '★';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 1.5rem;
+            color: rgba(0,0,0,0.2);
+        }
+        .dice-container {
+            perspective: 1200px;
+        }
+        .dice {
+            width: 60px;
+            height: 60px;
+            position: relative;
+            transform-style: preserve-3d;
+            transition: transform 1.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .dice-face {
+            position: absolute;
+            width: 60px;
+            height: 60px;
+            border: 2px solid #333;
+            border-radius: 8px;
+            font-size: 30px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: white;
+            color: #333;
+            font-weight: bold;
+        }
+        .face-1 { transform: rotateY(0deg) translateZ(30px); }
+        .face-2 { transform: rotateY(90deg) translateZ(30px); }
+        .face-3 { transform: rotateY(180deg) translateZ(30px); }
+        .face-4 { transform: rotateY(-90deg) translateZ(30px); }
+        .face-5 { transform: rotateX(90deg) translateZ(30px); }
+        .face-6 { transform: rotateX(-90deg) translateZ(30px); }
+
+        .modal {
+            transition: opacity 0.3s ease, transform 0.3s ease;
+            transform: scale(0.95);
+            opacity: 0;
+            pointer-events: none;
+        }
+        .modal.visible {
+            transform: scale(1);
+            opacity: 1;
+            pointer-events: auto;
+        }
+        
+        #winner-overlay {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: rgba(0,0,0,0.8);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            z-index: 100;
+        }
+        #winner-text {
+            font-size: 5rem;
+            font-weight: bold;
+            text-shadow: 0 0 20px currentColor;
+            animation: winner-glow 2s infinite alternate;
+        }
+        #new-game-btn {
+            margin-top: 2rem;
+            padding: 0.75rem 2rem;
+            font-size: 1.25rem;
+            border-radius: 0.5rem;
+            transition: all 0.3s ease;
+        }
+
+        @keyframes glow {
+            from {
+                box-shadow: 0 0 5px #fff, 0 0 10px #fff, 0 0 15px #0ff, 0 0 20px #0ff;
+            }
+            to {
+                box-shadow: 0 0 10px #fff, 0 0 20px #0ff, 0 0 30px #0ff, 0 0 40px #0ff;
+            }
+        }
+        .capture-animation {
+            animation: capture-pulse 0.4s ease-in-out;
+        }
+        @keyframes capture-pulse {
+            0% { transform: translate(-50%, -50%) scale(1); }
+            50% { transform: translate(-50%, -50%) scale(1.3); }
+            100% { transform: translate(-50%, -50%) scale(1); }
+        }
+    </style>
+</head>
+<body class="bg-slate-800 text-white flex flex-col md:flex-row items-center justify-center min-h-screen p-4 gap-8">
+
+    <!-- Game Board -->
+    <div class="board-container relative">
+        <div id="board" class="board-grid">
+            <!-- Yards -->
+            <div class="yard red-yard"><div class="yard-inner" id="red-yard-container"></div></div>
+            <div class="yard green-yard"><div class="yard-inner" id="green-yard-container"></div></div>
+            <div class="yard blue-yard"><div class="yard-inner" id="blue-yard-container"></div></div>
+            <div class="yard yellow-yard"><div class="yard-inner" id="yellow-yard-container"></div></div>
+            <!-- Center Home -->
+            <div class="center-home">
+                <div class="w-full h-full absolute top-0 left-0 center-triangle-red"></div>
+                <div class="w-full h-full absolute top-0 left-0 center-triangle-green"></div>
+                <div class="w-full h-full absolute top-0 left-0 center-triangle-blue"></div>
+                <div class="w-full h-full absolute top-0 left-0 center-triangle-yellow"></div>
+                <div id="red-home-slots" class="home-slots-container"></div>
+                <div id="green-home-slots" class="home-slots-container"></div>
+                <div id="blue-home-slots" class="home-slots-container"></div>
+                <div id="yellow-home-slots" class="home-slots-container"></div>
+            </div>
+        </div>
+        <div id="winner-overlay" class="modal">
+            <h2 id="winner-text">Red Wins!</h2>
+            <button id="new-game-btn" class="bg-purple-600 hover:bg-purple-700">New Game</button>
+        </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="controls w-full md:w-64 flex flex-col items-center gap-6 p-6 bg-slate-900/70 backdrop-blur-sm border border-slate-700 rounded-2xl shadow-lg">
+        <h1 class="text-3xl font-bold">Ludo Twist</h1>
+        <div id="turn-indicator" class="w-full p-4 rounded-lg text-center text-xl font-semibold transition-all duration-300">
+            Player's Turn
+        </div>
+        <div class="dice-container">
+            <div id="dice" class="dice">
+                <div class="dice-face face-1">1</div>
+                <div class="dice-face face-2">2</div>
+                <div class="dice-face face-3">3</div>
+                <div class="dice-face face-4">4</div>
+                <div class="dice-face face-5">5</div>
+                <div class="dice-face face-6">6</div>
+            </div>
+        </div>
+        <button id="roll-dice-btn" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-4 rounded-lg transition-all duration-300 shadow-md hover:shadow-lg opacity-50 cursor-not-allowed" disabled>
+            Roll Dice
+        </button>
+        <div id="message-box" class="w-full text-center h-12 text-lg"></div>
+    </div>
+    
+    <!-- Modal for backward move choice -->
+    <div id="choice-modal" class="modal fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div class="bg-slate-800 p-8 rounded-xl shadow-2xl text-center">
+            <h2 class="text-2xl font-bold mb-4">You rolled a 1!</h2>
+            <p class="mb-6">Choose your move direction.</p>
+            <div class="flex gap-4">
+                <button id="move-forward-btn" class="bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-6 rounded-lg">Forward</button>
+                <button id="move-backward-btn" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-6 rounded-lg">Backward</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Player Selection Modal -->
+    <div id="player-selection-modal" class="modal visible fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-50">
+        <div class="bg-slate-800 p-10 rounded-xl shadow-2xl text-center">
+            <h2 class="text-3xl font-bold mb-6">Select Number of Players</h2>
+            <div class="flex flex-col gap-4">
+                <button class="player-count-btn bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-8 rounded-lg text-xl" data-count="2">2 Players</button>
+                <button class="player-count-btn bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-8 rounded-lg text-xl" data-count="3">3 Players</button>
+                <button class="player-count-btn bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-8 rounded-lg text-xl" data-count="4">4 Players</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- GAME CONFIGURATION ---
+            const players = {
+                red: { name: 'Red', homeLaneStart: 52, startPos: 0, yardId: 'red-yard-container', homeSlotsId: 'red-home-slots' },
+                green: { name: 'Green', homeLaneStart: 57, startPos: 13, yardId: 'green-yard-container', homeSlotsId: 'green-home-slots' },
+                yellow: { name: 'Yellow', homeLaneStart: 62, startPos: 26, yardId: 'yellow-yard-container', homeSlotsId: 'yellow-home-slots' },
+                blue: { name: 'Blue', homeLaneStart: 67, startPos: 39, yardId: 'blue-yard-container', homeSlotsId: 'blue-home-slots' },
+            };
+            const allPlayerColors = ['red', 'green', 'yellow', 'blue'];
+            const safeSpots = [0, 8, 13, 21, 26, 34, 39, 47];
+            const pathCoords = [
+                [6,1], [6,2], [6,3], [6,4], [6,5], [5,6], [4,6], [3,6], [2,6], [1,6], [0,6], [0,7], [0,8],
+                [1,8], [2,8], [3,8], [4,8], [5,8], [6,9], [6,10], [6,11], [6,12], [6,13], [6,14], [7,14], [8,14],
+                [8,13], [8,12], [8,11], [8,10], [8,9], [9,8], [10,8], [11,8], [12,8], [13,8], [14,8], [14,7], [14,6],
+                [13,6], [12,6], [11,6], [10,6], [9,6], [8,5], [8,4], [8,3], [8,2], [8,1], [8,0], [7,0], [6,0],
+                // Home lanes
+                [7,1], [7,2], [7,3], [7,4], [7,5], // Red home (52-56)
+                [1,7], [2,7], [3,7], [4,7], [5,7], // Green home (57-61)
+                [7,13], [7,12], [7,11], [7,10], [7,9], // Yellow home (62-66)
+                [13,7], [12,7], [11,7], [10,7], [9,7], // Blue home (67-71)
+            ];
+
+            // --- GAME STATE ---
+            let gameState = {};
+
+            // --- DOM ELEMENTS ---
+            const board = document.getElementById('board');
+            const rollDiceBtn = document.getElementById('roll-dice-btn');
+            const diceEl = document.getElementById('dice');
+            const turnIndicator = document.getElementById('turn-indicator');
+            const messageBox = document.getElementById('message-box');
+            const choiceModal = document.getElementById('choice-modal');
+            const moveForwardBtn = document.getElementById('move-forward-btn');
+            const moveBackwardBtn = document.getElementById('move-backward-btn');
+            const playerSelectionModal = document.getElementById('player-selection-modal');
+            const winnerOverlay = document.getElementById('winner-overlay');
+            const winnerText = document.getElementById('winner-text');
+            const newGameBtn = document.getElementById('new-game-btn');
+            let tempPawnForChoice = null;
+
+            // --- FUNCTIONS ---
+
+            function startGame(playerCount) {
+                playerSelectionModal.classList.remove('visible');
+                let playerOrder;
+
+                if (playerCount === 2) {
+                    playerOrder = ['red', 'yellow'];
+                } else if (playerCount === 3) {
+                    playerOrder = ['red', 'green', 'blue'];
+                } else {
+                    playerOrder = ['red', 'green', 'yellow', 'blue'];
+                }
+
+                allPlayerColors.forEach(color => {
+                    const yardEl = document.querySelector(`.${color}-yard`);
+                    if (!playerOrder.includes(color)) {
+                        yardEl.classList.add('inactive');
+                    } else {
+                        yardEl.classList.remove('inactive');
+                    }
+                });
+
+                initializeBoard(playerOrder);
+                rollDiceBtn.disabled = false;
+                rollDiceBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+
+            function initializeBoard(playerOrder) {
+                if (!document.getElementById('cell-0')) {
+                    pathCoords.forEach((coord, i) => {
+                        const cell = document.createElement('div');
+                        cell.id = `cell-${i}`;
+                        cell.className = 'cell path';
+                        cell.style.gridRow = coord[0] + 1;
+                        cell.style.gridColumn = coord[1] + 1;
+                        board.appendChild(cell);
+                    });
+
+                    Object.keys(players).forEach(color => {
+                        const player = players[color];
+                        for (let i = 0; i < 5; i++) {
+                            document.getElementById(`cell-${player.homeLaneStart + i}`).classList.add(`${color}-path`);
+                        }
+                        document.getElementById(`cell-${player.startPos}`).classList.add(`${color}-path`, 'safe-spot');
+                    });
+                    safeSpots.forEach(i => document.getElementById(`cell-${i}`)?.classList.add('safe-spot'));
+                }
+
+                resetGame(playerOrder);
+            }
+
+            function resetGame(playerOrder) {
+                document.querySelectorAll('.pawn').forEach(p => p.remove());
+
+                gameState = {
+                    playerOrder: playerOrder,
+                    currentPlayerIndex: 0,
+                    diceValue: 0,
+                    diceRolled: false,
+                    pawns: {},
+                    winner: null,
+                };
+                
+                playerOrder.forEach(color => {
+                    const yard = document.getElementById(players[color].yardId);
+                    yard.innerHTML = '';
+                    const homeSlots = document.getElementById(players[color].homeSlotsId);
+                    homeSlots.innerHTML = '';
+
+                    for (let i = 0; i < 4; i++) {
+                        const pawnId = `${color}-pawn-${i}`;
+                        gameState.pawns[pawnId] = {
+                            color: color,
+                            id: pawnId,
+                            position: -1,
+                            home: false
+                        };
+                        const pawnEl = createPawn(pawnId, color, false, true);
+                        yard.appendChild(pawnEl);
+                    }
+                });
+                updateTurnIndicator();
+                messageBox.textContent = "Roll the dice to start!";
+            }
+
+            function createPawn(id, color, isHome = false, inYard = false) {
+                const pawnEl = document.createElement('div');
+                pawnEl.id = id;
+                pawnEl.className = `pawn ${color}`;
+                if(isHome) pawnEl.classList.add('in-home');
+                if(inYard) pawnEl.classList.add('in-yard');
+                if(!isHome && !inYard) pawnEl.classList.add('on-board');
+
+                if (!isHome) {
+                    pawnEl.addEventListener('click', () => handlePawnClick(id));
+                }
+                return pawnEl;
+            }
+
+            function rollDice() {
+                if (gameState.diceRolled || gameState.winner) return;
+                gameState.diceRolled = true;
+                rollDiceBtn.disabled = true;
+                rollDiceBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                messageBox.textContent = '';
+                const randomValue = Math.floor(Math.random() * 6) + 1;
+                gameState.diceValue = randomValue;
+
+                const rotations = {
+                    1: 'rotateY(0deg)', 2: 'rotateY(-90deg)', 3: 'rotateY(-180deg)',
+                    4: 'rotateY(90deg)', 5: 'rotateX(-90deg)', 6: 'rotateX(90deg)'
+                };
+                const randomX = (Math.floor(Math.random() * 8) + 4) * 360;
+                const randomY = (Math.floor(Math.random() * 8) + 4) * 360;
+                diceEl.style.transform = `rotateX(${randomX}deg) rotateY(${randomY}deg) ${rotations[randomValue]}`;
+                
+                setTimeout(() => checkForPossibleMoves(), 1600);
+            }
+
+            async function checkForPossibleMoves() {
+                const currentPlayerColor = gameState.playerOrder[gameState.currentPlayerIndex];
+                const movablePawns = getMovablePawns(currentPlayerColor, gameState.diceValue);
+                const pawnsOutsideYard = Object.values(gameState.pawns).filter(p => p.color === currentPlayerColor && p.position !== -1 && !p.home);
+
+                if (movablePawns.length === 0) {
+                    setTimeout(switchPlayer, 1000);
+                } else if (movablePawns.length === 1 && pawnsOutsideYard.length === 1) {
+                    messageBox.textContent = "Auto-moving...";
+                    const pawnToMoveId = movablePawns[0];
+                    const pawnToMove = gameState.pawns[pawnToMoveId];
+                    if (gameState.diceValue === 1 && pawnToMove.position !== -1) {
+                         document.getElementById(pawnToMoveId)?.classList.add('movable');
+                         messageBox.textContent = "Select a pawn to move.";
+                    } else {
+                        await new Promise(res => setTimeout(res, 500));
+                        await movePawn(pawnToMoveId);
+                    }
+                } else {
+                    messageBox.textContent = "Select a pawn to move.";
+                    movablePawns.forEach(pawnId => document.getElementById(pawnId)?.classList.add('movable'));
+                }
+            }
+
+            function getMovablePawns(color, diceValue) {
+                return Object.values(gameState.pawns)
+                    .filter(pawn => pawn.color === color && !pawn.home)
+                    .filter(pawn => {
+                        if (pawn.position === -1) return diceValue === 6;
+                        
+                        const player = players[color];
+                        const homeLaneStart = player.homeLaneStart;
+                        const homeLaneEnd = homeLaneStart + 5;
+                        
+                        if (pawn.position >= homeLaneStart) {
+                           return pawn.position + diceValue <= homeLaneEnd;
+                        }
+                        
+                        const homeEntryTile = (player.startPos + 50) % 52;
+                        let willOvershoot = false;
+                        
+                        for(let i=1; i<=diceValue; i++) {
+                            if ((pawn.position + i) % 52 === (homeEntryTile + 1) % 52) {
+                                const stepsIntoHome = diceValue - i;
+                                if (stepsIntoHome > 5) {
+                                    willOvershoot = true;
+                                }
+                                break;
+                            }
+                        }
+                        
+                        return !willOvershoot;
+                    })
+                    .map(pawn => pawn.id);
+            }
+
+            async function handlePawnClick(pawnId) {
+                const pawn = gameState.pawns[pawnId];
+                const currentPlayerColor = gameState.playerOrder[gameState.currentPlayerIndex];
+                if (!pawn || pawn.color !== currentPlayerColor || !gameState.diceRolled || !document.getElementById(pawnId)?.classList.contains('movable')) {
+                    return;
+                }
+                if (gameState.diceValue === 1 && pawn.position !== -1) {
+                    tempPawnForChoice = pawnId;
+                    choiceModal.classList.add('visible');
+                } else {
+                    await movePawn(pawnId);
+                }
+            }
+
+            async function movePawn(pawnId, direction = 1) {
+                rollDiceBtn.disabled = true;
+                rollDiceBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                document.querySelectorAll('.pawn').forEach(p => p.style.pointerEvents = 'none');
+
+                const pawn = gameState.pawns[pawnId];
+                const diceValue = gameState.diceValue;
+                
+                document.querySelectorAll('.movable').forEach(el => el.classList.remove('movable'));
+
+                const pawnEl = document.getElementById(pawnId);
+                const player = players[pawn.color];
+                const startPos = pawn.position;
+                let finalPos = startPos;
+                
+                if (startPos === -1 && diceValue === 6) {
+                    finalPos = player.startPos;
+                    pawnEl.classList.remove('in-yard');
+                    pawnEl.classList.add('on-board');
+                    const startCell = document.getElementById(`cell-${finalPos}`);
+                    startCell.appendChild(pawnEl);
+                    await new Promise(res => setTimeout(res, 200));
+                } else {
+                    let currentPosForAnim = startPos;
+                    for (let i = 0; i < diceValue; i++) {
+                        const homeEntryTile = (player.startPos + 50) % 52;
+                        
+                        if (direction === 1 && currentPosForAnim < player.homeLaneStart && (currentPosForAnim + 1) % 52 === (homeEntryTile + 1) % 52) {
+                             currentPosForAnim = player.homeLaneStart;
+                        } else if (currentPosForAnim >= player.homeLaneStart) {
+                            currentPosForAnim += direction;
+                        } else {
+                            currentPosForAnim = (currentPosForAnim + 52 + direction) % 52;
+                        }
+                        
+                        const nextCell = document.getElementById(`cell-${currentPosForAnim}`);
+                        if (nextCell) {
+                            nextCell.appendChild(pawnEl);
+                        }
+                        await new Promise(res => setTimeout(res, 150));
+                    }
+                    finalPos = currentPosForAnim;
+                }
+
+                pawn.position = finalPos;
+                
+                if (pawn.position >= player.homeLaneStart + 5) {
+                    pawn.home = true;
+                    pawn.position = -2;
+                }
+
+                let captured = false;
+                if (!pawn.home && pawn.position >= 0 && !safeSpots.includes(pawn.position)) {
+                    Object.values(gameState.pawns).forEach(otherPawn => {
+                        if (otherPawn.position === pawn.position && otherPawn.color !== pawn.color) {
+                            otherPawn.position = -1;
+                            messageBox.textContent = `Captured a ${otherPawn.color} pawn!`;
+                            captured = true;
+                            pawnEl.classList.add('capture-animation');
+                            setTimeout(() => pawnEl.classList.remove('capture-animation'), 400);
+                        }
+                    });
+                }
+                
+                await new Promise(res => setTimeout(res, captured ? 400 : 0));
+                updateBoard();
+
+                document.querySelectorAll('.pawn').forEach(p => p.style.pointerEvents = 'auto');
+
+                if (checkWin(pawn.color)) {
+                    gameState.winner = pawn.color;
+                    winnerText.textContent = `${player.name} Wins!`;
+                    winnerText.style.color = `var(--${pawn.color}-color)`; // Assuming you set CSS variables for colors
+                    winnerOverlay.classList.add('visible');
+                    rollDiceBtn.disabled = true;
+                    return;
+                }
+
+                if (diceValue === 6 || captured) {
+                    if (!captured) messageBox.textContent = "";
+                    messageBox.textContent += " Roll again!";
+                    resetDiceRoll();
+                } else {
+                    switchPlayer();
+                }
+            }
+            
+            function switchPlayer() {
+                gameState.currentPlayerIndex = (gameState.currentPlayerIndex + 1) % gameState.playerOrder.length;
+                updateTurnIndicator();
+                resetDiceRoll();
+            }
+            
+            function resetDiceRoll() {
+                gameState.diceRolled = false;
+                gameState.diceValue = 0;
+                if (!gameState.winner) {
+                    rollDiceBtn.disabled = false;
+                    rollDiceBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+                    messageBox.textContent = "Roll the dice.";
+                }
+            }
+
+            function updateBoard() {
+                document.querySelectorAll('.pawn').forEach(p => p.remove());
+                
+                const positions = {};
+                Object.values(gameState.pawns).forEach(pawn => {
+                    if (pawn.position >= 0) {
+                        if (!positions[pawn.position]) {
+                            positions[pawn.position] = [];
+                        }
+                        positions[pawn.position].push(pawn);
+                    }
+                });
+
+                Object.values(gameState.pawns).forEach(pawn => {
+                    if (pawn.home) {
+                        const homeSlotsContainer = document.getElementById(players[pawn.color].homeSlotsId);
+                        const pawnEl = createPawn(pawn.id, pawn.color, true, false);
+                        homeSlotsContainer.appendChild(pawnEl);
+                    } else if (pawn.position === -1) {
+                        const yardContainer = document.getElementById(players[pawn.color].yardId);
+                        const pawnEl = createPawn(pawn.id, pawn.color, false, true);
+                        yardContainer.appendChild(pawnEl);
+                    } else {
+                        const cell = document.getElementById(`cell-${pawn.position}`);
+                        if (cell) {
+                            const pawnEl = createPawn(pawn.id, pawn.color, false, false);
+                            const stack = positions[pawn.position];
+                            if (stack && stack.length > 1) {
+                                const stackIndex = stack.findIndex(p => p.id === pawn.id);
+                                pawnEl.setAttribute('data-stack-index', stackIndex + 1);
+                            }
+                            cell.appendChild(pawnEl);
+                        }
+                    }
+                });
+            }
+
+            function updateTurnIndicator() {
+                const currentPlayerColor = gameState.playerOrder[gameState.currentPlayerIndex];
+                turnIndicator.textContent = `${players[currentPlayerColor].name}'s Turn`;
+                turnIndicator.className = `w-full p-4 rounded-lg text-center text-xl font-semibold transition-all duration-300 bg-${currentPlayerColor}-500`;
+            }
+
+            function checkWin(color) {
+                return Object.values(gameState.pawns).filter(p => p.color === color && gameState.playerOrder.includes(color)).every(p => p.home);
+            }
+
+            rollDiceBtn.addEventListener('click', rollDice);
+
+            moveForwardBtn.addEventListener('click', async () => {
+                choiceModal.classList.remove('visible');
+                if (tempPawnForChoice) {
+                    await movePawn(tempPawnForChoice, 1);
+                    tempPawnForChoice = null;
+                }
+            });
+
+            moveBackwardBtn.addEventListener('click', async () => {
+                choiceModal.classList.remove('visible');
+                if (tempPawnForChoice) {
+                    await movePawn(tempPawnForChoice, -1);
+                    tempPawnForChoice = null;
+                }
+            });
+
+            document.querySelectorAll('.player-count-btn').forEach(button => {
+                button.addEventListener('click', (e) => {
+                    const count = parseInt(e.target.getAttribute('data-count'));
+                    startGame(count);
+                });
+            });
+
+            newGameBtn.addEventListener('click', () => {
+                winnerOverlay.classList.remove('visible');
+                playerSelectionModal.classList.add('visible');
+            });
+
+        });
+    </script>
+</body>
+</html>
